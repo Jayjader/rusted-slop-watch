@@ -1,0 +1,7 @@
+/.vscode
+/.idea
+.DS_Store
+/firmware/.embuild
+/core/target
+/firmware/target
+*.bin
