@@ -1,4 +1,5 @@
 mod clock;
+mod power;
 mod rtc;
 
 fn draw_watchface<
@@ -62,10 +63,32 @@ fn main() {
 
     log::info!("Hello, world!");
 
+    let n = power::bump_wake_count();
+    log::info!("wake #{n}, cause: {}", power::wake_cause());
+
     let p = esp_idf_svc::hal::peripherals::Peripherals::take().expect("failed taking Peripherals");
     let pins = p.pins;
-
     use esp_idf_svc::hal::units::FromValueType as _;
+
+    let i2c = esp_idf_svc::hal::i2c::I2cDriver::new(
+        p.i2c0,
+        pins.gpio21, // SDA
+        pins.gpio22, // SCL
+        &esp_idf_svc::hal::i2c::config::Config::new().baudrate(100u32.kHz().into()),
+    )
+    .expect("failed init of i2c driver");
+    let mut rtc = rtc::Pcf8563::new(i2c);
+    let (now, valid) = rtc.read().expect("failed reading RTC");
+    log::info!("rtc (utc): {now:?}, valid: {valid}");
+
+    // Arm the next tick immediately, before the slow display work.
+    rtc.arm_next_minute(now.minute)
+        .expect("failed arming rtc alarm");
+    log::info!(
+        "ctrl2 after arm: {:#010b}",
+        rtc.read_ctrl2().unwrap_or(0xFF)
+    );
+
     let mut spi = esp_idf_svc::hal::spi::SpiDeviceDriver::new_single(
         p.spi2,
         pins.gpio18,                              // SCK
@@ -108,16 +131,6 @@ fn main() {
             .ok();
         }
     */
-    let mut i2c = esp_idf_svc::hal::i2c::I2cDriver::new(
-        p.i2c0,
-        pins.gpio21, // SDA
-        pins.gpio22, // SCL
-        &esp_idf_svc::hal::i2c::config::Config::new().baudrate(100u32.kHz().into()),
-    )
-    .expect("failed init of i2c driver");
-    let mut rtc = rtc::Pcf8563::new(i2c);
-    let (now, valid) = rtc.read().expect("failed reading RTC");
-    log::info!("rtc (utc): {now:?}, valid: {valid}");
     draw_watchface(&mut display, (now, valid)).expect("failed drawing watchface");
     // display updated frame
     epd.update_frame(&mut spi, display.buffer(), &mut delay)
@@ -131,4 +144,5 @@ fn main() {
     let free = unsafe { esp_idf_svc::sys::esp_get_free_heap_size() };
     let min = unsafe { esp_idf_svc::sys::esp_get_minimum_free_heap_size() };
     log::info!("free heap: {free}, minimum ever: {min}");
+    power::deep_sleep_until_rtc_alarm(90);
 }

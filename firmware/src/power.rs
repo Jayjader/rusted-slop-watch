@@ -1,0 +1,63 @@
+use core::sync::atomic::{AtomicU32, Ordering};
+use esp_idf_svc::sys as esp_sys;
+
+// Lives in RTC slow memory => survives a deep sleep
+// Initialised to 0 on a real power-on/reset
+#[link_section = ".rtc.data"]
+static WAKE_COUNT: AtomicU32 = AtomicU32::new(0);
+
+pub fn bump_wake_count() -> u32 {
+    WAKE_COUNT.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+#[derive(Debug)]
+pub enum WakeCause {
+    PowerOnOrReset,
+    Timer,
+    RtcAlarm,
+    Button,
+    Other(esp_sys::esp_sleep_source_t),
+}
+pub fn wake_cause() -> WakeCause {
+    match unsafe { esp_sys::esp_sleep_get_wakeup_cause() } {
+        esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_UNDEFINED => WakeCause::PowerOnOrReset,
+        esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_TIMER => WakeCause::Timer,
+        esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_EXT0 => WakeCause::RtcAlarm,
+        esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_EXT1 => WakeCause::Button,
+        other => WakeCause::Other(other),
+    }
+}
+
+impl std::fmt::Display for WakeCause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WakeCause::PowerOnOrReset => write!(f, "power-on / reset"),
+            WakeCause::Timer => write!(f, "timer"),
+            WakeCause::RtcAlarm => write!(f, "ext0 (rtc alarm)"),
+            WakeCause::Button => write!(f, "ext1 (button)"),
+            WakeCause::Other(other) => write!(f, "other: {other}"),
+        }
+    }
+}
+
+const RTC_INT_GPIO: esp_sys::gpio_num_t = esp_sys::gpio_num_t_GPIO_NUM_27;
+
+pub fn deep_sleep_until_rtc_alarm(backup_secs: u64) -> ! {
+    unsafe {
+        // INT is open-drain and active low. The board should have a pull-up,
+        // but enabling the RTC-domain one is cheap insurance (verify?)
+        esp_sys::gpio_pullup_en(RTC_INT_GPIO);
+
+        let err = esp_sys::esp_sleep_enable_ext0_wakeup(RTC_INT_GPIO, 0);
+        assert_eq!(err, 0, "ext0 wakeup setup failed");
+
+        // Safety net: if the alarm is missed we still wake.
+        deep_sleep_for_secs(backup_secs);
+    }
+}
+pub fn deep_sleep_for_secs(secs: u64) -> ! {
+    unsafe {
+        esp_sys::esp_sleep_enable_timer_wakeup(secs * 1_000_000);
+        esp_sys::esp_deep_sleep_start()
+    }
+}

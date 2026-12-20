@@ -64,3 +64,33 @@ impl<'d> Pcf8563<'d> {
         self.i2c.write(ADDR, &buf, BLOCK)
     }
 }
+
+const REG_CTRL2: u8 = 0x01;
+const REG_MIN_ALARM: u8 = 0x09; // 0x09..=0x0C: minute, hour, day, weekday alarms
+
+const AE: u8 = 0x80; // alarm enable bit: 1 = this field is IGNORED, 0 = must match
+
+// Control_status_2 bits
+const CTRL2_TF: u8 = 1 << 2; // time flag
+const CTRL2_AIE: u8 = 1 << 1; // alarm interrupt enable
+
+impl<'d> Pcf8563<'d> {
+    /// Arms the alarm for the start of the next minute and clears any pending alarm flag
+    /// (which releases INT). Intended to be called right after `read`, on every wake.
+    pub fn arm_next_minute(&mut self, now_minute: u8) -> Result<(), esp_idf_svc::sys::EspError> {
+        let next = (now_minute.min(59) + 1) % 60;
+        // Minute alarm enabled (AE = 0); hour, day and weekday ignored (AE = 1).
+        self.i2c
+            .write(ADDR, &[REG_MIN_ALARM, bin_to_bcd(next), AE, AE, AE], BLOCK)?;
+        // Control_status_2: AIE = 1 and AF = 0 (writing 0 clears the alarm flag).
+        // TF = 1 because writing 1 to a flag bit leaves it unchanged, and we don't use the timer.
+        self.i2c
+            .write(ADDR, &[REG_CTRL2, CTRL2_AIE | CTRL2_TF], BLOCK)
+    }
+    /// For debugging: Control_status_2 (bit 3 = AF alarm flage, bit 1 = AIE).
+    pub fn read_ctrl2(&mut self) -> Result<u8, esp_idf_svc::sys::EspError> {
+        let mut b = [0u8; 1];
+        self.i2c.write_read(ADDR, &[REG_CTRL2], &mut b, BLOCK)?;
+        Ok(b[0])
+    }
+}
