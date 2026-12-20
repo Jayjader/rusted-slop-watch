@@ -1,4 +1,5 @@
 use crate::rtc::DateTimeUtc;
+use esp_idf_svc::sys as esp_sys;
 
 const TZ_FRANCE: &str = "CET-1CEST,M3.5.0,M10.5.0/3";
 
@@ -6,7 +7,7 @@ const TZ_FRANCE: &str = "CET-1CEST,M3.5.0,M10.5.0/3";
 pub fn init_timezone() {
     // set_var is `unsafe` in edition 2024; wrap it there.
     std::env::set_var("TZ", TZ_FRANCE);
-    unsafe { esp_idf_svc::sys::tzset() };
+    unsafe { esp_sys::tzset() };
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
@@ -29,8 +30,8 @@ pub fn to_unix(dt: &DateTimeUtc) -> i64 {
 
 /// Return local (hours, minutes) in the timezone set by `init_timezone`.
 pub fn local_hm(dt: &DateTimeUtc) -> (u32, u32) {
-    let t = to_unix(dt) as esp_idf_svc::sys::time_t; // i64 on IDF 5.x, i32 on older
-    let mut tm: esp_idf_svc::sys::tm = unsafe { core::mem::zeroed() };
-    unsafe { esp_idf_svc::sys::localtime_r(&t, &mut tm) };
+    let t = to_unix(dt) as esp_sys::time_t; // i64 on IDF 5.x, i32 on older
+    let mut tm: esp_sys::tm = unsafe { core::mem::zeroed() };
+    unsafe { esp_sys::localtime_r(&t, &mut tm) };
     (tm.tm_hour as u32, tm.tm_min as u32)
 }

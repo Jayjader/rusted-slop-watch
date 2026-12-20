@@ -25,13 +25,18 @@ fn bin_to_bcd(v: u8) -> u8 {
     ((v / 10) << 4) | (v % 10)
 }
 
+#[derive(Debug)]
+pub enum RtcReading {
+    Valid(DateTimeUtc),
+    Stale(DateTimeUtc),
+}
 impl<'d> Pcf8563<'d> {
     pub fn new(i2c: I2cDriver<'d>) -> Self {
         Self { i2c }
     }
     /// Returns (time, valid). `valid` is false if the VL flag is set,
     /// meaning the oscillator stopped or voltage dropped and the time can't be trusted.
-    pub fn read(&mut self) -> Result<(DateTimeUtc, bool), esp_idf_svc::sys::EspError> {
+    pub fn read(&mut self) -> Result<RtcReading, esp_idf_svc::sys::EspError> {
         let mut b = [0u8; 7];
         self.i2c.write_read(ADDR, &[REG_SECONDS], &mut b, BLOCK)?;
         let valid = b[0] & 0x80 == 0;
@@ -45,7 +50,8 @@ impl<'d> Pcf8563<'d> {
             month: bcd_to_bin(b[5] & 0x1F),
             year: century + bcd_to_bin(b[6]) as u16,
         };
-        Ok((dt, valid))
+        use RtcReading::*;
+        Ok(if valid { Valid(dt) } else { Stale(dt) })
     }
     /// Writes the time and clears the VL flag (bit 7 of the seconds register is
     /// cleared by writing a plain BCD seconds value).

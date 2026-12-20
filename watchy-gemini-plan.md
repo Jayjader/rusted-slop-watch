@@ -255,7 +255,8 @@ Served over Gemini. The list page is a set of links, so the four buttons cover a
 - [x] Stock firmware backed up
 - [x] Hello world flashed
 - [x] Display working
-- [ ] Watchface + minute tick
+- [x] Watchface + minute tick
+- [ ] Partial refresh vs Full refresh
 - [ ] WiFi + SNTP
 - [ ] TLS fetch
 - [ ] Core crate integrated
