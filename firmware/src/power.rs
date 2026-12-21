@@ -1,10 +1,15 @@
 use core::sync::atomic::{AtomicU32, Ordering};
 use esp_idf_svc::sys as esp_sys;
+use std::sync::atomic::AtomicBool;
 
 // Lives in RTC slow memory => survives a deep sleep
 // Initialised to 0 on a real power-on/reset
 #[link_section = ".rtc.data"]
 static WAKE_COUNT: AtomicU32 = AtomicU32::new(0);
+#[link_section = ".rtc.data"]
+pub(crate) static TICKS_SINCE_FULL: AtomicU32 = AtomicU32::new(0);
+#[link_section = ".rtc.data"]
+pub(crate) static PANEL_KNOWN: AtomicBool = AtomicBool::new(false);
 
 pub fn bump_wake_count() -> u32 {
     WAKE_COUNT.fetch_add(1, Ordering::Relaxed) + 1
