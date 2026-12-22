@@ -9,12 +9,7 @@ pub struct Pcf8563<'d> {
     i2c: I2cDriver<'d>,
 }
 
-fn bcd_to_bin(b: u8) -> u8 {
-    (b >> 4) * 10 + (b & 0x0F)
-}
-fn bin_to_bcd(v: u8) -> u8 {
-    ((v / 10) << 4) | (v % 10)
-}
+use watchy_core::bcd::{bcd_to_bin, bin_to_bcd};
 
 #[derive(Debug)]
 pub enum RtcReading {
@@ -83,7 +78,7 @@ impl<'d> Pcf8563<'d> {
     /// Arms the alarm for the start of the next minute and clears any pending alarm flag
     /// (which releases INT). Intended to be called right after `read`, on every wake.
     pub fn arm_next_minute(&mut self, now_minute: u8) -> Result<(), esp_idf_svc::sys::EspError> {
-        let next = (now_minute.min(59) + 1) % 60;
+        let next = watchy_core::datetime::next_minute(now_minute);
         // Minute alarm enabled (AE = 0); hour, day and weekday ignored (AE = 1).
         self.i2c
             .write(ADDR, &[REG_MIN_ALARM, bin_to_bcd(next), AE, AE, AE], BLOCK)?;
