@@ -1,4 +1,4 @@
-use esp_idf_svc::hal::delay::BLOCK;
+use esp_idf_svc::hal::delay::TickType;
 use esp_idf_svc::hal::i2c::I2cDriver;
 use watchy_core::datetime::DateTimeUtc;
 
@@ -32,7 +32,8 @@ impl<'d> Pcf8563<'d> {
     /// meaning the oscillator stopped or voltage dropped and the time can't be trusted.
     pub fn read(&mut self) -> Result<RtcReading, esp_idf_svc::sys::EspError> {
         let mut b = [0u8; 7];
-        self.i2c.write_read(ADDR, &[REG_SECONDS], &mut b, BLOCK)?;
+        self.i2c
+            .write_read(ADDR, &[REG_SECONDS], &mut b, I2C_TIMEOUT)?;
         let valid = b[0] & 0x80 == 0;
         let century = if b[5] & 0x80 != 0 { 1900 } else { 2000 }; // C bit
         let dt = DateTimeUtc {
@@ -61,9 +62,13 @@ impl<'d> Pcf8563<'d> {
             bin_to_bcd(dt.month),
             bin_to_bcd(yy),
         ];
-        self.i2c.write(ADDR, &buf, BLOCK)
+        self.i2c.write(ADDR, &buf, I2C_TIMEOUT)
     }
 }
+
+/// Longest wait for one I2C exchange. They take about 1 ms at 100 kHz; a stuck bus must end in an
+/// error, not hold the watch awake.
+const I2C_TIMEOUT: esp_idf_svc::sys::TickType_t = TickType::new_millis(100).ticks();
 
 const REG_CTRL2: u8 = 0x01;
 const REG_MIN_ALARM: u8 = 0x09; // 0x09..=0x0C: minute, hour, day, weekday alarms
@@ -80,17 +85,21 @@ impl<'d> Pcf8563<'d> {
     pub fn arm_next_minute(&mut self, now_minute: u8) -> Result<(), esp_idf_svc::sys::EspError> {
         let next = watchy_core::datetime::next_minute(now_minute);
         // Minute alarm enabled (AE = 0); hour, day and weekday ignored (AE = 1).
-        self.i2c
-            .write(ADDR, &[REG_MIN_ALARM, bin_to_bcd(next), AE, AE, AE], BLOCK)?;
+        self.i2c.write(
+            ADDR,
+            &[REG_MIN_ALARM, bin_to_bcd(next), AE, AE, AE],
+            I2C_TIMEOUT,
+        )?;
         // Control_status_2: AIE = 1 and AF = 0 (writing 0 clears the alarm flag).
         // TF = 1 because writing 1 to a flag bit leaves it unchanged, and we don't use the timer.
         self.i2c
-            .write(ADDR, &[REG_CTRL2, CTRL2_AIE | CTRL2_TF], BLOCK)
+            .write(ADDR, &[REG_CTRL2, CTRL2_AIE | CTRL2_TF], I2C_TIMEOUT)
     }
     /// For debugging: Control_status_2 (bit 3 = AF alarm flage, bit 1 = AIE).
     pub fn read_ctrl2(&mut self) -> Result<u8, esp_idf_svc::sys::EspError> {
         let mut b = [0u8; 1];
-        self.i2c.write_read(ADDR, &[REG_CTRL2], &mut b, BLOCK)?;
+        self.i2c
+            .write_read(ADDR, &[REG_CTRL2], &mut b, I2C_TIMEOUT)?;
         Ok(b[0])
     }
 }
