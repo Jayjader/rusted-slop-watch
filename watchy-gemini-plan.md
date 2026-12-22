@@ -25,19 +25,10 @@
   (verify)**: some retail listings say Bluetooth Low Energy, but an older user manual says Bluetooth 3.0, which predates
   BLE. There may be several hardware revisions, and "5.1" alone does not prove that it uses BLE for HID.
 
-## 3. Hardware facts (verify pins against the schematic / Watchy `Defines.h`)
+## 3. Hardware facts
 
-| Item          | Detail                                                                                           |
-|---------------|--------------------------------------------------------------------------------------------------|
-| MCU           | ESP32-PICO-D4, dual-core Xtensa, 520 KB SRAM, 4 MB flash, **no PSRAM**                           |
-| Radios        | WiFi + BLE                                                                                       |
-| Display       | 200x200, 1-bit e-paper, SSD1681-class. Framebuffer = 5,000 bytes                                 |
-| Display pins  | SCK=18, MOSI=23, CS=5, DC=10, RST=9, BUSY=19                                                     |
-| Buttons       | Menu 26, Back 25, Up **35**, Down 4 on the 2.0 (Up is 32 on v1.0/v1.5), per stock `config.h`. GPIO 35 is input-only, with no internal pulls |
-| RTC           | Believed PCF8563 on 2.0 (original Watchy used DS3231). Battery-backed, so it survives reflashing |
-| RTC interrupt | Around GPIO 27 on v2                                                                             |
-| I2C (verify)  | SDA 21 / SCL 22, shared by RTC and accelerometer                                                 |
-| Other         | Vibration motor, accelerometer, ~200 mAh battery                                                 |
+The pins, chips and datasheets are in [docs/hardware.md](docs/hardware.md). It says
+which parts this firmware drives today and what is still to verify on the board.
 
 Watchy v3 uses an ESP32-S3, which is a different platform. This plan is for the 2.x.
 
@@ -50,40 +41,10 @@ Watchy v3 uses an ESP32-S3, which is a different platform. This plan is for the 
 - Because it is std, the **core crate does not need to be `no_std`**. Keep it free of terminal/OS assumptions so it can
   be unit tested on the Mac.
 
-### macOS setup (Apple Silicon is supported)
+### Setup, building and flashing
 
-```
-brew install cmake ninja python3
-cargo install espup espflash ldproxy
-espup install --targets esp32 --toolchain-version 1.100.0.0
-source ~/export-esp.sh
-cargo generate esp-rs/esp-idf-template cargo   # target xtensa-esp32-espidf
-```
-
-`firmware/rust-toolchain.toml` only names the `esp` toolchain, so the version is whatever `espup` installed. Known
-good: Xtensa Rust **1.100.0.0** with espup 0.19.0 (Apple Silicon Mac, 2026-12). When moving to a newer one, update the
-command above in the same change.
-
-The first build is slow because it downloads ESP-IDF. The Watchy shows up as `/dev/cu.usbserial-*` or similar. If
-`espflash` can't connect, try holding a button while resetting or plugging in (not confirmed for the Watchy; check its
-docs).
-
-**libc** is pinned to 0.2.191 to prevent a compilation error. The pin lives in `firmware/Cargo.lock`, which is
-committed: a fresh clone builds as is. It is lost only if the lockfile is regenerated (`cargo update`); to restore it:
-
-```
-cargo update -p libc --precise 0.2.191
-```
-
-### Back up the stock firmware BEFORE the first flash
-
-```
-espflash read-flash 0x0 0x400000 watchy-backup.bin
-# restore:
-espflash write-bin 0x0 watchy-backup.bin
-```
-
-Fallback: reflash the stock Arduino Watchy library.
+The commands are in [docs/development.md](docs/development.md) (tools, build, tests, toolchain version, the libc pin)
+and [docs/flashing.md](docs/flashing.md) (**back up the stock firmware before the first flash**, flash, restore).
 
 ### Repo layout
 
