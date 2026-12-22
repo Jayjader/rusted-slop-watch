@@ -24,17 +24,17 @@
 
 ## 3. Hardware facts (verify pins against the schematic / Watchy `Defines.h`)
 
-| Item                   | Detail                                                                                           |
-|------------------------|--------------------------------------------------------------------------------------------------|
-| MCU                    | ESP32-PICO-D4, dual-core Xtensa, 520 KB SRAM, 4 MB flash, **no PSRAM**                           |
-| Radios                 | WiFi + BLE                                                                                       |
-| Display                | 200x200, 1-bit e-paper, SSD1681-class. Framebuffer = 5,000 bytes                                 |
-| Display pins           | SCK=18, MOSI=23, CS=5, DC=10, RST=9, BUSY=19                                                     |
-| Buttons                | 4 buttons around GPIO 26, 25, 32, 4 (RTC-capable, can wake deep sleep)                           |
-| RTC                    | Believed PCF8563 on 2.0 (original Watchy used DS3231). Battery-backed, so it survives reflashing |
-| RTC interrupt (verify) | Around GPIO 27 on v2                                                                             |
-| I2C (verify)           | SDA 21 / SCL 22, shared by RTC and accelerometer                                                 |
-| Other                  | Vibration motor, accelerometer, ~200 mAh battery                                                 |
+| Item          | Detail                                                                                           |
+|---------------|--------------------------------------------------------------------------------------------------|
+| MCU           | ESP32-PICO-D4, dual-core Xtensa, 520 KB SRAM, 4 MB flash, **no PSRAM**                           |
+| Radios        | WiFi + BLE                                                                                       |
+| Display       | 200x200, 1-bit e-paper, SSD1681-class. Framebuffer = 5,000 bytes                                 |
+| Display pins  | SCK=18, MOSI=23, CS=5, DC=10, RST=9, BUSY=19                                                     |
+| Buttons       | 4 buttons around GPIO 26, 25, 32, 4 (RTC-capable, can wake deep sleep)                           |
+| RTC           | Believed PCF8563 on 2.0 (original Watchy used DS3231). Battery-backed, so it survives reflashing |
+| RTC interrupt | Around GPIO 27 on v2                                                                             |
+| I2C (verify)  | SDA 21 / SCL 22, shared by RTC and accelerometer                                                 |
+| Other         | Vibration motor, accelerometer, ~200 mAh battery                                                 |
 
 Watchy v3 uses an ESP32-S3, which is a different platform. This plan is for the 2.x.
 
