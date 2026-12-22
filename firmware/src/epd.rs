@@ -30,10 +30,16 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         Ok(())
     }
 
-    fn wait_idle(&mut self, delay: &mut impl DelayNs) {
+    fn wait_idle(&mut self, delay: &mut impl DelayNs) -> Result<(), BUSY::Error> {
         // BUSY is high while the controller is working
-        while self.busy.is_high().unwrap_or(false) {
-            delay.delay_ms(1);
+        loop {
+            match self.busy.is_high() {
+                Ok(true) => {
+                    delay.delay_ms(1);
+                }
+                Ok(false) => break Ok(()),
+                Err(e) => break Err(e),
+            }
         }
     }
 
@@ -44,7 +50,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         delay.delay_ms(2);
         self.rst.set_high().ok();
         delay.delay_ms(10);
-        self.wait_idle(delay);
+        self.wait_idle(delay).expect("failed waiting for idle");
 
         self.cmd(0x01, &[0xC7, 0x00, 0x00])?; // driver output control
         self.cmd(0x0C, &[0xF4, 0xF4, 0xF4, 0x00])?; // booster soft start (shorter)
@@ -53,7 +59,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         self.set_full_window()?;
         self.cmd(0x22, &[0xF8])?; // power on
         self.cmd(0x20, &[])?;
-        self.wait_idle(delay);
+        self.wait_idle(delay).expect("failed waiting for idle");
         Ok(())
     }
 
@@ -95,7 +101,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
     }
 
     pub fn sleep(&mut self, delay: &mut impl DelayNs) -> Result<(), SPI::Error> {
-        self.wait_idle(delay);
+        self.wait_idle(delay).expect("failed waiting for idle");
         self.cmd(0x10, &[0x01]) // deep sleep mode 1, RAM retained
     }
 
@@ -104,7 +110,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         self.cmd(0x20, &[])?;
         let t0 = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
         let busy_right_after = self.busy.is_high().unwrap_or(false);
-        self.wait_idle(delay);
+        self.wait_idle(delay).expect("failed waiting for idle");
         let waited = unsafe { esp_idf_svc::sys::esp_timer_get_time() } - t0;
         log::info!(
             "update {arg:#04x}: busy right after trigger = {busy_right_after}, waited {waited} us"
