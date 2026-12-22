@@ -1,18 +1,9 @@
 use esp_idf_svc::hal::delay::BLOCK;
 use esp_idf_svc::hal::i2c::I2cDriver;
+use watchy_core::datetime::DateTimeUtc;
 
 const ADDR: u8 = 0x51;
 const REG_SECONDS: u8 = 0x02; // seconds, minutes, hours, days, weekdays, months, years
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DateTimeUtc {
-    pub year: u16,
-    pub month: u8,
-    pub day: u8,
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
-}
 
 pub struct Pcf8563<'d> {
     i2c: I2cDriver<'d>,
