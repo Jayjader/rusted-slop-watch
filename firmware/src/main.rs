@@ -7,6 +7,9 @@ mod epd;
 mod power;
 mod rtc;
 
+/// One bit per pixel.
+const FRAMEBUFFER_BYTES: usize = (epd::W * epd::H / 8) as usize;
+
 /// How long to sleep before trying again when the RTC does not answer.
 const RETRY_SECS: u64 = 60;
 
@@ -151,7 +154,15 @@ where
     use watchy_core::refresh::Refresh;
 
     epd.wake(delay).context("failed waking epd")?;
-    let mut display = epd_waveshare::epd1in54_v2::Display1in54::default();
+    // The image lives on the heap: on the stack it would take most of the main task's 8 KB.
+    let mut framebuffer = vec![0u8; FRAMEBUFFER_BYTES];
+    let mut display = epd_waveshare::graphics::VarDisplay::<Color>::new(
+        epd::W,
+        epd::H,
+        &mut framebuffer,
+        false, // not a tricolor panel
+    )
+    .context("failed creating the display buffer")?;
     let refresh_factors = watchy_core::refresh::RefreshInput {
         panel_known: power::PANEL_KNOWN.load(Ordering::Relaxed),
         ticks_since_full: power::TICKS_SINCE_FULL.load(Ordering::Relaxed),
@@ -249,6 +260,9 @@ fn main() {
         let free = unsafe { esp_idf_svc::sys::esp_get_free_heap_size() };
         let min = unsafe { esp_idf_svc::sys::esp_get_minimum_free_heap_size() };
         log::info!("free heap: {free}, minimum ever: {min}");
+        // lowest free stack of this task since boot, in bytes
+        let stack = unsafe { esp_idf_svc::sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut()) };
+        log::info!("main stack: at least {stack} bytes were always free");
     }
     if alarm_armed {
         power::deep_sleep_until_rtc_alarm(90)

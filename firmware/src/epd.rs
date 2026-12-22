@@ -5,8 +5,8 @@ use embedded_hal::{
     spi::SpiDevice,
 };
 
-const W: u32 = 200;
-const H: u32 = 200;
+pub const W: u32 = 200;
+pub const H: u32 = 200;
 
 /// How long the controller gets to raise BUSY after a command. The datasheet gives no figure;
 /// GxEPD2, used by the stock firmware, waits as long.
