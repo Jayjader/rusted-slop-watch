@@ -5,8 +5,8 @@ use embedded_hal::{
     spi::SpiDevice,
 };
 
-const W: u32 = 200;
-const H: u32 = 200;
+pub const W: u32 = 200;
+pub const H: u32 = 200;
 
 pub struct Ssd1681<SPI, BUSY, DC, RST> {
     spi: SPI,
