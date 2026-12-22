@@ -4,6 +4,7 @@ pub enum Refresh {
     Partial,
 }
 
+#[derive(Debug)]
 pub struct RefreshInput {
     /// false after power-on/reset: we don't know what the panel RAM holds
     pub panel_known: bool,

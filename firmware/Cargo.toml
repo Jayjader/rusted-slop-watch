@@ -25,6 +25,7 @@ embassy-time = { version = "0.5", features = ["generic-queue-8"] }
 embedded-graphics = "0.8.2"
 epd-waveshare = "0.6.0"
 watchy-core = { path = "../core" }
+embedded-hal = "1.0.0"
 
 [build-dependencies]
 embuild = "0.33.7"

@@ -1,8 +1,9 @@
 use embedded_graphics::prelude::{DrawTarget, Point};
-use epd_waveshare::prelude::{Color, RefreshLut, WaveshareDisplay as _};
+use epd_waveshare::prelude::Color;
 use std::sync::atomic::Ordering;
 
 mod clock;
+mod epd;
 mod power;
 mod rtc;
 
@@ -97,18 +98,17 @@ fn drive_epd(
         &esp_spi::SpiDriverConfig::new(),
         &esp_spi::config::Config::new().baudrate(4_u32.MHz().into()),
     )
-    .expect("failed initing spi device driver");
+    .expect("failed init-ing spi device driver");
 
     let busy = esp_gpio::PinDriver::input(pins.busy, esp_gpio::Pull::Floating)
         .expect("failed grabbing gpio19");
     let dc = esp_gpio::PinDriver::output(pins.dc).expect("failed grabbing gpio10");
     let rst = esp_gpio::PinDriver::output(pins.rst).expect("failed grabbing gpio9");
     let mut delay = esp_idf_svc::hal::delay::Delay::new_default();
-    let mut epd =
-        epd_waveshare::epd1in54_v2::Epd1in54::new(&mut spi, busy, dc, rst, &mut delay, None)
-            .expect("failed constructing epd1in54");
+    let mut epd = epd::Ssd1681::new(&mut spi, busy, dc, rst);
+    epd.wake(&mut delay).expect("failed waking epd");
     let mut display = epd_waveshare::epd1in54_v2::Display1in54::default();
-    let decision = watchy_core::refresh::next_refresh(&watchy_core::refresh::RefreshInput {
+    let refresh_factors = watchy_core::refresh::RefreshInput {
         panel_known: power::PANEL_KNOWN.load(Ordering::Relaxed),
         ticks_since_full: power::TICKS_SINCE_FULL.load(Ordering::Relaxed),
         full_every: 30,
@@ -117,42 +117,34 @@ fn drive_epd(
             rtc::RtcReading::Valid(dt) => dt.minute,
             rtc::RtcReading::Stale(dt) => dt.minute,
         } as u32,
-    });
+    };
+    let decision = watchy_core::refresh::next_refresh(&refresh_factors);
+    log::info!("refresh: {decision:?} (factors: {refresh_factors:?})");
     match decision {
         Refresh::Full => {
-            epd.set_lut(&mut spi, &mut delay, None)
-                .expect("failed setting full lut");
             display
                 .clear(Color::White)
                 .expect("failed clearing display");
             draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
             // display updated frame
-            epd.update_frame(&mut spi, display.buffer(), &mut delay)
-                .expect("failed updating frame");
-            epd.display_frame(&mut spi, &mut delay)
-                .expect("failed calling display_frame");
+            epd.show_full(display.buffer(), &mut delay)
+                .expect("failed full display show");
             power::TICKS_SINCE_FULL.store(0, Ordering::Relaxed);
             power::PANEL_KNOWN.store(true, Ordering::Relaxed);
         }
         Refresh::Partial => {
-            epd.set_lut(&mut spi, &mut delay, Some(RefreshLut::Quick))
-                .expect("failed setting quick lut");
             display
                 .clear(Color::White)
                 .expect("failed clearing display");
             draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
             // display updated frame
-            epd.update_frame(&mut spi, display.buffer(), &mut delay)
-                .expect("failed updating frame");
-            epd.display_frame(&mut spi, &mut delay)
-                .expect("failed calling display_frame");
+            epd.show_partial(display.buffer(), &mut delay)
+                .expect("failed partial display show");
             power::TICKS_SINCE_FULL.fetch_add(1, Ordering::Relaxed);
         }
     }
-    esp_idf_svc::hal::delay::FreeRtos::delay_ms(500);
     // set the EPD to sleep
-    epd.sleep(&mut spi, &mut delay)
-        .expect("failed putting the EDP to sleep");
+    epd.sleep(&mut delay).expect("failed sleeping epd");
 }
 
 fn main() {
@@ -164,9 +156,8 @@ fn main() {
     esp_idf_svc::log::EspLogger::initialize_default();
 
     log::info!("Hello, world!");
-    log::info!("esp timer: {}", unsafe {
-        esp_idf_svc::sys::esp_timer_get_time()
-    });
+    let start = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
+    log::info!("esp timer: {}", start);
 
     {
         let n = power::bump_wake_count();
@@ -200,9 +191,9 @@ fn main() {
             rtc_reading,
         );
     }
-    log::info!("esp timer: {}", unsafe {
-        esp_idf_svc::sys::esp_timer_get_time()
-    });
+    let end = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
+    log::info!("esp timer at end: {}", end);
+    log::info!("total wake time according to esp timer : {}", end - start);
     {
         let free = unsafe { esp_idf_svc::sys::esp_get_free_heap_size() };
         let min = unsafe { esp_idf_svc::sys::esp_get_minimum_free_heap_size() };
