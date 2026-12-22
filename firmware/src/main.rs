@@ -55,14 +55,18 @@ fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> rtc::RtcReadin
     )
     .expect("failed init of i2c driver");
     let mut rtc = rtc::Pcf8563::new(i2c);
-    let rtc_reading = rtc.read().expect("failed reading RTC");
-    log::info!("rtc (utc): {rtc_reading:?}");
-
-    rtc.arm_next_minute(match rtc_reading {
-        rtc::RtcReading::Valid(dt) => dt.minute,
-        rtc::RtcReading::Stale(dt) => dt.minute,
-    })
-    .expect("failed arming rtc alarm");
+    let mut rtc_reading = rtc.read().expect("failed reading RTC");
+    // re-read after arming, if minute rolled over while arming then arm again for the following minute
+    loop {
+        rtc.arm_next_minute(rtc_reading.minute())
+            .expect("failed arming rtc alarm");
+        let after = rtc.read().expect("failed reading RTC");
+        if after.minute() == rtc_reading.minute() {
+            break;
+        }
+        rtc_reading = after;
+    }
+    log::info!("rtc after arm (utc): {rtc_reading:?}");
     log::info!(
         "ctrl2 after arm: {:#010b}",
         rtc.read_ctrl2().unwrap_or(0xFF)
