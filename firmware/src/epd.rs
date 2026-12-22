@@ -82,10 +82,6 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         self.write_plane(0x24, buf)?;
         self.trigger_update(0xF4, delay)
             .expect("failed triggering update");
-        delay.delay_ms(3500);
-        // self.cmd(0x22, &[0xF4])?;
-        // self.cmd(0x20, &[])?;
-        // self.wait_idle(delay);
         Ok(())
     }
 
@@ -94,9 +90,6 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         self.write_plane(0x24, buf)?;
         self.trigger_update(0xFC, delay)
             .expect("failed triggering update");
-        // self.cmd(0x22, &[0xFC])?;
-        // self.cmd(0x20, &[])?;
-        // self.wait_idle(delay);
         self.write_plane(0x24, buf) // stock's writeImageAgain
     }
 
