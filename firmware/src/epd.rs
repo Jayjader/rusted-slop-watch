@@ -30,14 +30,13 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         Ok(())
     }
 
-    fn wait_idle(&mut self, delay: &mut impl DelayNs) -> Result<(), BUSY::Error> {
+    fn wait_idle(&mut self) {
         use crate::power::{light_sleep_until_low, LightSleepWakeReason};
         // BUSY is high while the controller is working
         let busy_pin = esp_idf_svc::sys::gpio_num_t_GPIO_NUM_19;
         if let LightSleepWakeReason::TimeoutReached = light_sleep_until_low(busy_pin, 5_000_000) {
             log::warn!("EPD still busy after 5s, giving up idle wait");
         }
-        Ok(())
     }
 
     /// Wakes from deep sleep (or cold start) and configures the controller.
@@ -47,7 +46,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         delay.delay_ms(2);
         self.rst.set_high().ok();
         delay.delay_ms(10);
-        self.wait_idle(delay).expect("failed waiting for idle");
+        self.wait_idle();
 
         self.cmd(0x01, &[0xC7, 0x00, 0x00])?; // driver output control
         self.cmd(0x0C, &[0xF4, 0xF4, 0xF4, 0x00])?; // booster soft start (shorter)
@@ -56,7 +55,7 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
         self.set_full_window()?;
         self.cmd(0x22, &[0xF8])?; // power on
         self.cmd(0x20, &[])?;
-        self.wait_idle(delay).expect("failed waiting for idle");
+        self.wait_idle();
         Ok(())
     }
 
@@ -74,33 +73,30 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
     }
 
     /// Full refresh: both planes get the image, then the slow waveform (~2.6 s).
-    pub fn show_full(&mut self, buf: &[u8], delay: &mut impl DelayNs) -> Result<(), SPI::Error> {
+    pub fn show_full(&mut self, buf: &[u8]) -> Result<(), SPI::Error> {
         self.write_plane(0x26, buf)?;
         self.write_plane(0x24, buf)?;
-        self.trigger_update(0xF4, delay)
-            .expect("failed triggering update");
-        Ok(())
+        self.trigger_update(0xF4)
     }
 
     /// Partial refresh (~0.5 s): only 0x24 is written, as on the stock firmware.
-    pub fn show_partial(&mut self, buf: &[u8], delay: &mut impl DelayNs) -> Result<(), SPI::Error> {
+    pub fn show_partial(&mut self, buf: &[u8]) -> Result<(), SPI::Error> {
         self.write_plane(0x24, buf)?;
-        self.trigger_update(0xFC, delay)
-            .expect("failed triggering update");
+        self.trigger_update(0xFC)?;
         self.write_plane(0x24, buf) // stock's writeImageAgain
     }
 
-    pub fn sleep(&mut self, delay: &mut impl DelayNs) -> Result<(), SPI::Error> {
-        self.wait_idle(delay).expect("failed waiting for idle");
+    pub fn sleep(&mut self) -> Result<(), SPI::Error> {
+        self.wait_idle();
         self.cmd(0x10, &[0x01]) // deep sleep mode 1, RAM retained
     }
 
-    fn trigger_update(&mut self, arg: u8, delay: &mut impl DelayNs) -> Result<(), SPI::Error> {
+    fn trigger_update(&mut self, arg: u8) -> Result<(), SPI::Error> {
         self.cmd(0x22, &[arg])?;
         self.cmd(0x20, &[])?;
         let t0 = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
         let busy_right_after = self.busy.is_high().unwrap_or(false);
-        self.wait_idle(delay).expect("failed waiting for idle");
+        self.wait_idle();
         let waited = unsafe { esp_idf_svc::sys::esp_timer_get_time() } - t0;
         log::info!(
             "update {arg:#04x}: busy right after trigger = {busy_right_after}, waited {waited} us"
