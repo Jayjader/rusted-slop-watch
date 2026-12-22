@@ -54,12 +54,16 @@ pub fn deep_sleep_until_rtc_alarm(backup_secs: u64) -> ! {
         esp_sys::gpio_pullup_en(RTC_INT_GPIO);
 
         let err = esp_sys::esp_sleep_enable_ext0_wakeup(RTC_INT_GPIO, 0);
-        assert_eq!(err, 0, "ext0 wakeup setup failed");
+        if err != 0 {
+            log::error!("ext0 wakeup setup failed ({err}), relying on the timer only");
+        }
 
         // Safety net: if the alarm is missed we still wake.
         deep_sleep_for_secs(backup_secs);
     }
 }
+/// Wakes on the timer only. Use it when the RTC alarm could not be armed: INT may still be low,
+/// and ext0 would then wake the chip at once.
 pub fn deep_sleep_for_secs(secs: u64) -> ! {
     unsafe {
         esp_sys::esp_sleep_enable_timer_wakeup(secs * 1_000_000);
