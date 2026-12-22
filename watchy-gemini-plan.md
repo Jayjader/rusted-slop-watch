@@ -19,8 +19,11 @@
 - Has written several Gemini clients in Rust, but only for PC terminal/CLI use.
 - Has **never** compiled Rust for an embedded target or flashed the Watchy.
 - Hardware: Watchy 2.0, MacBook Pro M1 2020, and the cables needed.
-- Keyboard: not on hand yet. Brand and model unknown. If it is a multi-device keyboard, confirm it has a BLE mode, since
-  some are classic-only.
+- Keyboard: **iClever IC-BK06** (foldable, 3-device), not on hand yet. The official product page
+  (https://tech.iclever.com/products/boosttype-bk06-universal-wireless-keyboard) says Bluetooth 5.1 but does not say
+  whether it uses BLE or classic. **BLE support unconfirmed
+  (verify)**: some retail listings say Bluetooth Low Energy, but an older user manual says Bluetooth 3.0, which predates
+  BLE. There may be several hardware revisions, and "5.1" alone does not prove that it uses BLE for HID.
 
 ## 3. Hardware facts (verify pins against the schematic / Watchy `Defines.h`)
 
@@ -219,7 +222,15 @@ Served over Gemini. The list page is a set of links, so the four buttons cover a
 - RAM is the constraint: WiFi + TLS + BT on 520 KB with no PSRAM.
 - **Make it modal:** type with BT up and WiFi down, tear BT down, bring WiFi up, then submit. This avoids coexistence
   problems.
-- **BLE only:** release classic BT memory at boot and use NimBLE rather than Bluedroid.
+- **Test the keyboard first:** put it in pairing mode and scan with a BLE scanner app (e.g. nRF Connect on a phone). If
+  it advertises as connectable with the HID service (`0x1812`), it is BLE. If it only shows up in the normal Bluetooth
+  settings, it is probably classic (not conclusive).
+- **If BLE (preferred):** release classic BT memory at boot and use NimBLE rather than Bluedroid.
+- **If classic only:** the ESP32-PICO-D4 also has classic Bluetooth, so it is still usable. Use Bluedroid with classic
+  HID host instead of NimBLE, and keep the classic BT memory. Expect higher RAM and flash use (verify).
+- **Pairing:** it may ask for a passkey to be typed on the keyboard, so the watch must be able to display one.
+- **Layout:** HID sends key codes, not characters, so the firmware needs a keymap matching the printed layout (e.g.
+  US or French AZERTY). No function row on this model.
 - ESP-IDF's HID host component (`esp_hid`) is C and not wrapped by `esp-idf-svc`; call it via `esp-idf-sys` bindings.
 - A connected BT link drains the battery fast, so connect only for typing sessions.
 - Partial-refresh only the input line while typing (every keystroke or every few).
@@ -242,7 +253,7 @@ Served over Gemini. The list page is a set of links, so the four buttons cover a
 
 ## 11. Open questions / things to verify
 
-- Keyboard model and whether it has a BLE mode.
+- Whether the iClever IC-BK06 (the actual unit) is BLE or classic only, and its printed layout.
 - Real free heap at TLS peak (measure it; don't trust the estimates above).
 - How well Plex Mono looks at 10-12 px on the actual panel, and whether `eg-font-converter` fits the workflow.
 - Client cert vs capability URL for the todo server.
