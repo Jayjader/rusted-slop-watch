@@ -62,7 +62,11 @@ struct RtcPins<'a> {
     sda: esp_idf_svc::hal::gpio::Gpio21<'a>,
     scl: esp_idf_svc::hal::gpio::Gpio22<'a>,
 }
-fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> Result<rtc::RtcReading, String> {
+fn drive_rtc(
+    i2c0: esp_idf_svc::hal::i2c::I2C0,
+    pins: RtcPins,
+    cold_boot: bool,
+) -> Result<rtc::RtcReading, String> {
     use esp_idf_svc::hal::units::FromValueType as _;
     let i2c = esp_idf_svc::hal::i2c::I2cDriver::new(
         i2c0,
@@ -88,6 +92,13 @@ fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> Result<rtc::Rt
             break;
         }
         rtc_reading = after;
+    }
+    // The setting lasts as long as the RTC is powered: once per boot is enough. Not worth
+    // failing the tick for: the alarm is armed, the watch works without it.
+    if cold_boot {
+        if let Err(e) = rtc.disable_clkout() {
+            log::warn!("failed turning off the RTC's CLKOUT: {e:?}");
+        }
     }
     log::info!("rtc after arm (utc): {rtc_reading:?}");
     log::info!(
@@ -199,6 +210,7 @@ fn tick(wake_cause: power::WakeCause) -> Result<(), String> {
         esp_idf_svc::hal::peripherals::Peripherals::take().context("failed taking Peripherals")?;
     let pins = peripherals.pins;
 
+    let cold_boot = matches!(wake_cause, power::WakeCause::PowerOnOrReset);
     clock::init_timezone();
     // Arm the next tick immediately, before the slow display work.
     let rtc_reading = drive_rtc(
@@ -207,6 +219,7 @@ fn tick(wake_cause: power::WakeCause) -> Result<(), String> {
             sda: pins.gpio21,
             scl: pins.gpio22,
         },
+        cold_boot,
     )?;
     let displayed = drive_epd(
         peripherals.spi2,
