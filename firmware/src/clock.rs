@@ -1,5 +1,5 @@
-use crate::rtc::DateTimeUtc;
 use esp_idf_svc::sys as esp_sys;
+use watchy_core::datetime::DateTimeUtc;
 
 const TZ_FRANCE: &str = "CET-1CEST,M3.5.0,M10.5.0/3";
 
@@ -8,6 +8,12 @@ pub fn init_timezone() {
     // set_var is `unsafe` in edition 2024; wrap it there.
     std::env::set_var("TZ", TZ_FRANCE);
     unsafe { esp_sys::tzset() };
+}
+
+/// When the firmware was built: a rough time to start from when the RTC has lost its own.
+pub fn build_time() -> Option<DateTimeUtc> {
+    let secs = env!("BUILD_UNIX_TIME").parse().ok()?;
+    Some(DateTimeUtc::from_unix(secs))
 }
 
 /// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
