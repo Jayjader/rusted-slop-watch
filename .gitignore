@@ -5,3 +5,5 @@
 /core/target
 /firmware/target
 *.bin
+/.claude/worktrees/
+/.claude/settings.local.json
