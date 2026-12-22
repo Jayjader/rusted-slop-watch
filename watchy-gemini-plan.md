@@ -55,10 +55,14 @@ Watchy v3 uses an ESP32-S3, which is a different platform. This plan is for the 
 ```
 brew install cmake ninja python3
 cargo install espup espflash ldproxy
-espup install
+espup install --targets esp32 --toolchain-version 1.100.0.0
 source ~/export-esp.sh
 cargo generate esp-rs/esp-idf-template cargo   # target xtensa-esp32-espidf
 ```
+
+`firmware/rust-toolchain.toml` only names the `esp` toolchain, so the version is whatever `espup` installed. Known
+good: Xtensa Rust **1.100.0.0** with espup 0.19.0 (Apple Silicon Mac, 2026-12). When moving to a newer one, update the
+command above in the same change.
 
 The first build is slow because it downloads ESP-IDF. The Watchy shows up as `/dev/cu.usbserial-*` or similar. If
 `espflash` can't connect, try holding a button while resetting or plugging in (not confirmed for the Watchy; check its
