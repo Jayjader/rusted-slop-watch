@@ -58,6 +58,17 @@ fn full_refresh_when_enough_time_passed_since_last_full() {
     assert_eq!(next_refresh(&input), Refresh::Full);
 }
 #[test]
+fn full_refresh_when_tick_count_is_past_the_limit() {
+    let input = RefreshInput {
+        panel_known: true,
+        ticks_since_full: 31,
+        full_every: 30,
+        screen_changed: false,
+        minute: 7,
+    };
+    assert_eq!(next_refresh(&input), Refresh::Full);
+}
+#[test]
 fn full_refresh_when_screen_changed() {
     let input = RefreshInput {
         panel_known: true,
