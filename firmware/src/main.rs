@@ -113,10 +113,7 @@ fn drive_epd(
         ticks_since_full: power::TICKS_SINCE_FULL.load(Ordering::Relaxed),
         full_every: 30,
         screen_changed: !matches!(power::wake_cause(), power::WakeCause::RtcAlarm),
-        minute: match &time_reading_on_wakeup {
-            rtc::RtcReading::Valid(dt) => dt.minute,
-            rtc::RtcReading::Stale(dt) => dt.minute,
-        } as u32,
+        minute: time_reading_on_wakeup.minute() as u32,
     };
     let decision = watchy_core::refresh::next_refresh(&refresh_factors);
     log::info!("refresh: {decision:?} (factors: {refresh_factors:?})");
