@@ -218,6 +218,14 @@ fn main() {
 
     // Bind the log crate to the ESP Logging facilities
     esp_idf_svc::log::EspLogger::initialize_default();
+    if cfg!(feature = "info-log") {
+        unsafe {
+            esp_idf_svc::sys::esp_log_level_set(
+                c"*".as_ptr(),
+                esp_idf_svc::sys::esp_log_level_t_ESP_LOG_INFO,
+            )
+        };
+    }
 
     log::info!("Hello, world!");
     let start = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
