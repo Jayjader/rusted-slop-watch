@@ -117,24 +117,18 @@ fn drive_epd(
     };
     let decision = watchy_core::refresh::next_refresh(&refresh_factors);
     log::info!("refresh: {decision:?} (factors: {refresh_factors:?})");
+    display
+        .clear(Color::White)
+        .expect("failed clearing display");
+    draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
     match decision {
         Refresh::Full => {
-            display
-                .clear(Color::White)
-                .expect("failed clearing display");
-            draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
-            // display updated frame
             epd.show_full(display.buffer(), &mut delay)
                 .expect("failed full display show");
             power::TICKS_SINCE_FULL.store(0, Ordering::Relaxed);
             power::PANEL_KNOWN.store(true, Ordering::Relaxed);
         }
         Refresh::Partial => {
-            display
-                .clear(Color::White)
-                .expect("failed clearing display");
-            draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
-            // display updated frame
             epd.show_partial(display.buffer(), &mut delay)
                 .expect("failed partial display show");
             power::TICKS_SINCE_FULL.fetch_add(1, Ordering::Relaxed);
