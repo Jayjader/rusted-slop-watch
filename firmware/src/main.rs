@@ -2,6 +2,7 @@ use embedded_graphics::prelude::{DrawTarget, Point};
 use epd_waveshare::prelude::Color;
 use std::sync::atomic::Ordering;
 
+mod bma423;
 mod clock;
 mod epd;
 mod power;
@@ -98,6 +99,10 @@ fn drive_rtc(
     if cold_boot {
         if let Err(e) = rtc.disable_clkout() {
             log::warn!("failed turning off the RTC's CLKOUT: {e:?}");
+        }
+        // Same for the accelerometer: a reset lasts until something turns it on again.
+        if let Err(e) = bma423::soft_reset(rtc.bus()) {
+            log::warn!("failed resetting the accelerometer: {e:?}");
         }
     }
     log::info!("rtc after arm (utc): {rtc_reading:?}");

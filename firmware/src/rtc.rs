@@ -28,6 +28,10 @@ impl<'d> Pcf8563<'d> {
     pub fn new(i2c: I2cDriver<'d>) -> Self {
         Self { i2c }
     }
+    /// The I2C bus, which the RTC shares with the accelerometer.
+    pub fn bus(&mut self) -> &mut I2cDriver<'d> {
+        &mut self.i2c
+    }
     /// Returns (time, valid). `valid` is false if the VL flag is set,
     /// meaning the oscillator stopped or voltage dropped and the time can't be trusted.
     pub fn read(&mut self) -> Result<RtcReading, esp_idf_svc::sys::EspError> {
