@@ -32,6 +32,40 @@ impl DateTimeUtc {
     }
 }
 
+impl DateTimeUtc {
+    /// Seconds since 1970-01-01.
+    pub fn to_unix(&self) -> i64 {
+        days_from_civil(self.year as i64, self.month as u32, self.day as u32) * 86_400
+            + self.hour as i64 * 3_600
+            + self.minute as i64 * 60
+            + self.second as i64
+    }
+}
+
+/// Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400; // yoe in [0, 399]
+    let mp = (m as i64 + 9) % 12; // March = 0
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The minute after `now`, for the RTC alarm. A value above 59 counts as 59.
+pub fn next_minute(now: u8) -> u8 {
+    (now.min(59) + 1) % 60
+}
+
+#[test]
+fn next_minute_wraps_at_the_hour() {
+    assert_eq!(next_minute(0), 1);
+    assert_eq!(next_minute(58), 59);
+    assert_eq!(next_minute(59), 0);
+    assert_eq!(next_minute(200), 0); // a garbled RTC reading
+}
+
 #[test]
 fn from_unix_matches_known_dates() {
     for (secs, (year, month, day, hour, minute, second)) in [
@@ -51,5 +85,6 @@ fn from_unix_matches_known_dates() {
             second,
         };
         assert_eq!(DateTimeUtc::from_unix(secs), expected);
+        assert_eq!(expected.to_unix(), secs as i64);
     }
 }
