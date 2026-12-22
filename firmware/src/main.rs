@@ -86,6 +86,7 @@ struct EpdPins<'a> {
 fn drive_epd(
     spi: esp_idf_svc::hal::spi::SPI2<'static>,
     pins: EpdPins,
+    wake_cause: power::WakeCause,
     time_reading_on_wakeup: rtc::RtcReading,
 ) {
     use esp_idf_svc::hal::gpio as esp_gpio;
@@ -116,7 +117,7 @@ fn drive_epd(
         panel_known: power::PANEL_KNOWN.load(Ordering::Relaxed),
         ticks_since_full: power::TICKS_SINCE_FULL.load(Ordering::Relaxed),
         full_every: 30,
-        screen_changed: !matches!(power::wake_cause(), power::WakeCause::RtcAlarm),
+        screen_changed: !matches!(wake_cause, power::WakeCause::RtcAlarm),
         minute: time_reading_on_wakeup.minute() as u32,
     };
     let decision = watchy_core::refresh::next_refresh(&refresh_factors);
@@ -154,9 +155,10 @@ fn main() {
     let start = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
     log::info!("esp timer: {}", start);
 
+    let wake_cause = power::wake_cause();
     {
         let n = power::bump_wake_count();
-        log::info!("wake #{n}, cause: {}", power::wake_cause());
+        log::info!("wake #{n}, cause: {}", wake_cause);
     }
 
     {
@@ -183,6 +185,7 @@ fn main() {
                 dc: pins.gpio10,
                 rst: pins.gpio9,
             },
+            wake_cause,
             rtc_reading,
         );
     }

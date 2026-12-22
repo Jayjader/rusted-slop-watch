@@ -66,3 +66,42 @@ pub fn deep_sleep_for_secs(secs: u64) -> ! {
         esp_sys::esp_deep_sleep_start()
     }
 }
+
+#[derive(Debug)]
+pub enum LightSleepWakeReason {
+    PinReadsLow,
+    TimeoutReached,
+}
+
+/// Light-sleeps until `pin` reads low or timeout reached.
+pub fn light_sleep_until_low(pin: esp_sys::gpio_num_t, timeout_us: u32) -> LightSleepWakeReason {
+    use LightSleepWakeReason::*;
+    if unsafe { esp_sys::gpio_get_level(pin) } == 0 {
+        return PinReadsLow;
+    }
+    let deadline = unsafe { esp_sys::esp_timer_get_time() } + timeout_us as i64;
+    let mut reason = PinReadsLow;
+    unsafe {
+        esp_sys::gpio_wakeup_enable(pin, esp_sys::gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+        esp_sys::esp_sleep_enable_gpio_wakeup();
+
+        while esp_sys::gpio_get_level(pin) != 0 {
+            let left = deadline - esp_sys::esp_timer_get_time();
+            if left <= 0 {
+                reason = TimeoutReached;
+                break;
+            }
+            // backup, in case pin never goes low
+            esp_sys::esp_sleep_enable_timer_wakeup(left as u64);
+            esp_sys::esp_light_sleep_start(); // execution resumes here on wake
+        }
+
+        // don't let light sleep side-effects leak into later deep sleep(s)
+        esp_sys::gpio_wakeup_disable(pin);
+        esp_sys::esp_sleep_disable_wakeup_source(esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_GPIO);
+        esp_sys::esp_sleep_disable_wakeup_source(
+            esp_sys::esp_sleep_source_t_ESP_SLEEP_WAKEUP_TIMER,
+        );
+    }
+    reason
+}

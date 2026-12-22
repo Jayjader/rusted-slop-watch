@@ -31,16 +31,13 @@ impl<SPI: SpiDevice, BUSY: InputPin, DC: OutputPin, RST: OutputPin> Ssd1681<SPI,
     }
 
     fn wait_idle(&mut self, delay: &mut impl DelayNs) -> Result<(), BUSY::Error> {
+        use crate::power::{light_sleep_until_low, LightSleepWakeReason};
         // BUSY is high while the controller is working
-        loop {
-            match self.busy.is_high() {
-                Ok(true) => {
-                    delay.delay_ms(1);
-                }
-                Ok(false) => break Ok(()),
-                Err(e) => break Err(e),
-            }
+        let busy_pin = esp_idf_svc::sys::gpio_num_t_GPIO_NUM_19;
+        if let LightSleepWakeReason::TimeoutReached = light_sleep_until_low(busy_pin, 5_000_000) {
+            log::warn!("EPD still busy after 5s, giving up idle wait");
         }
+        Ok(())
     }
 
     /// Wakes from deep sleep (or cold start) and configures the controller.
