@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git fetch:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh label list:*)",
+      "Bash(node .claude/skills/worktree-cleanup/scripts/worktree-inventory.mjs inventory:*)",
+      "Bash(node .claude/skills/branch-cleanup/scripts/branch-inventory.mjs inventory:*)"
+    ],
+    "ask": [
+      "Bash(cargo run:*)",
+      "Bash(espflash flash:*)",
+      "Bash(espflash write-bin:*)",
+      "Bash(espflash erase-flash:*)",
+      "Bash(espflash erase-parts:*)",
+      "Bash(espflash erase-region:*)"
+    ],
+    "deny": [
+      "Bash(espefuse:*)",
+      "Bash(espefuse.py:*)"
+    ]
+  }
+}
