@@ -70,6 +70,12 @@ fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> Result<rtc::Rt
     .context("failed init of i2c driver")?;
     let mut rtc = rtc::Pcf8563::new(i2c);
     let mut rtc_reading = rtc.read().context("failed reading RTC")?;
+    // Only a time the RTC itself flags as lost is replaced, never a valid one.
+    if let (rtc::RtcReading::Stale(_), Some(build_time)) = (&rtc_reading, clock::build_time()) {
+        log::warn!("RTC lost the time, starting from the build time (utc): {build_time:?}");
+        rtc.set(&build_time).context("failed setting RTC")?;
+        rtc_reading = rtc.read().context("failed reading RTC")?;
+    }
     // re-read after arming, if minute rolled over while arming then arm again for the following minute
     loop {
         rtc.arm_next_minute(rtc_reading.minute())
