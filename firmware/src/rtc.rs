@@ -85,6 +85,7 @@ impl<'d> Pcf8563<'d> {
 const I2C_TIMEOUT: esp_idf_svc::sys::TickType_t = TickType::new_millis(100).ticks();
 
 const REG_CTRL2: u8 = 0x01;
+const REG_CLKOUT: u8 = 0x0D;
 const REG_MIN_ALARM: u8 = 0x09; // 0x09..=0x0C: minute, hour, day, weekday alarms
 
 const AE: u8 = 0x80; // alarm enable bit: 1 = this field is IGNORED, 0 = must match
@@ -108,6 +109,11 @@ impl<'d> Pcf8563<'d> {
         // TF = 1 because writing 1 to a flag bit leaves it unchanged, and we don't use the timer.
         self.i2c
             .write(ADDR, &[REG_CTRL2, CTRL2_AIE | CTRL2_TF], I2C_TIMEOUT)
+    }
+    /// Stops the 32.768 kHz square wave on CLKOUT. It is on after the RTC powers up, and nothing
+    /// on the watch uses it. FE (bit 7) = 0 inhibits the output (datasheet, table 22).
+    pub fn disable_clkout(&mut self) -> Result<(), esp_idf_svc::sys::EspError> {
+        self.i2c.write(ADDR, &[REG_CLKOUT, 0x00], I2C_TIMEOUT)
     }
     /// For debugging: Control_status_2 (bit 3 = AF alarm flage, bit 1 = AIE).
     pub fn read_ctrl2(&mut self) -> Result<u8, esp_idf_svc::sys::EspError> {
