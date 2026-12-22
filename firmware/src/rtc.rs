@@ -30,6 +30,14 @@ pub enum RtcReading {
     Valid(DateTimeUtc),
     Stale(DateTimeUtc),
 }
+
+impl RtcReading {
+    pub fn minute(&self) -> u8 {
+        match self {
+            Self::Valid(dt) | Self::Stale(dt) => dt.minute,
+        }
+    }
+}
 impl<'d> Pcf8563<'d> {
     pub fn new(i2c: I2cDriver<'d>) -> Self {
         Self { i2c }
