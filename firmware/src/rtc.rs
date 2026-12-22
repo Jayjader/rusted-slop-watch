@@ -35,7 +35,8 @@ impl<'d> Pcf8563<'d> {
         self.i2c
             .write_read(ADDR, &[REG_SECONDS], &mut b, I2C_TIMEOUT)?;
         let valid = b[0] & 0x80 == 0;
-        let century = if b[5] & 0x80 != 0 { 1900 } else { 2000 }; // C bit
+        // C bit: 0 = this century, 1 = the next one (datasheet, table 15). `set` writes 0 for 20xx.
+        let century = if b[5] & 0x80 != 0 { 2100 } else { 2000 };
         let dt = DateTimeUtc {
             second: bcd_to_bin(b[0] & 0x7F),
             minute: bcd_to_bin(b[1] & 0x7F),
