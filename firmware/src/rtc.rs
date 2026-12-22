@@ -4,10 +4,6 @@ use esp_idf_svc::hal::i2c::I2cDriver;
 const ADDR: u8 = 0x51;
 const REG_SECONDS: u8 = 0x02; // seconds, minutes, hours, days, weekdays, months, years
 
-/// Longest wait for one I2C exchange. They take about 1 ms at 100 kHz; a stuck bus must end in an
-/// error, not hold the watch awake.
-const I2C_TIMEOUT: esp_idf_svc::sys::TickType_t = TickType::new_millis(100).ticks();
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DateTimeUtc {
     pub year: u16,
@@ -83,6 +79,10 @@ impl<'d> Pcf8563<'d> {
         self.i2c.write(ADDR, &buf, I2C_TIMEOUT)
     }
 }
+
+/// Longest wait for one I2C exchange. They take about 1 ms at 100 kHz; a stuck bus must end in an
+/// error, not hold the watch awake.
+const I2C_TIMEOUT: esp_idf_svc::sys::TickType_t = TickType::new_millis(100).ticks();
 
 const REG_CTRL2: u8 = 0x01;
 const REG_MIN_ALARM: u8 = 0x09; // 0x09..=0x0C: minute, hour, day, weekday alarms
