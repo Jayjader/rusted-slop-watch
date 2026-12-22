@@ -33,7 +33,7 @@
 | Radios        | WiFi + BLE                                                                                       |
 | Display       | 200x200, 1-bit e-paper, SSD1681-class. Framebuffer = 5,000 bytes                                 |
 | Display pins  | SCK=18, MOSI=23, CS=5, DC=10, RST=9, BUSY=19                                                     |
-| Buttons       | 4 buttons around GPIO 26, 25, 32, 4 (RTC-capable, can wake deep sleep)                           |
+| Buttons       | Menu 26, Back 25, Up **35**, Down 4 on the 2.0 (Up is 32 on v1.0/v1.5), per stock `config.h`. GPIO 35 is input-only, with no internal pulls |
 | RTC           | Believed PCF8563 on 2.0 (original Watchy used DS3231). Battery-backed, so it survives reflashing |
 | RTC interrupt | Around GPIO 27 on v2                                                                             |
 | I2C (verify)  | SDA 21 / SCL 22, shared by RTC and accelerometer                                                 |
@@ -68,13 +68,12 @@ The first build is slow because it downloads ESP-IDF. The Watchy shows up as `/d
 `espflash` can't connect, try holding a button while resetting or plugging in (not confirmed for the Watchy; check its
 docs).
 
-**Extra**: pin libc to 0.2.191 to prevent a compilation error
+**libc** is pinned to 0.2.191 to prevent a compilation error. The pin lives in `firmware/Cargo.lock`, which is
+committed: a fresh clone builds as is. It is lost only if the lockfile is regenerated (`cargo update`); to restore it:
 
 ```
 cargo update -p libc --precise 0.2.191
 ```
-
-This exists only in the lockfile so it needs to be done after each clone.
 
 ### Back up the stock firmware BEFORE the first flash
 
