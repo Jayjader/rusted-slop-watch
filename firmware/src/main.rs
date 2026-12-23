@@ -156,12 +156,16 @@ fn sync_time_if_due(
     let last_attempt_raw = power::LAST_TIME_SYNC_ATTEMPT.load(Ordering::Relaxed);
     let last_success_raw = power::LAST_TIME_SYNC_SUCCESS.load(Ordering::Relaxed);
     let now = time_reading.date_time().clamped_timestamp();
-    let last_attempt = (last_attempt_raw != 0).then(|| now.abs_diff(last_attempt_raw));
-    let last_success = (last_success_raw != 0).then(|| now.abs_diff(last_success_raw));
+    let since_last_attempt = (last_attempt_raw != 0)
+        .then(|| now.abs_diff(last_attempt_raw) as u64)
+        .map(std::time::Duration::from_secs);
+    let since_last_success = (last_success_raw != 0)
+        .then(|| now.abs_diff(last_success_raw) as u64)
+        .map(std::time::Duration::from_secs);
     let sync_input = watchy_core::time_sync::SyncInput {
         rtc_valid: matches!(time_reading, watchy_core::time::RtcReading::Valid(_)),
-        last_attempt,
-        last_success,
+        since_last_attempt,
+        since_last_success,
     };
     if !watchy_core::time_sync::sync_due(&sync_input) {
         return false;
