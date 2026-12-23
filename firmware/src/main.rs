@@ -131,19 +131,19 @@ fn drive_epd(
     draw_watchface(&mut display, time_reading_on_wakeup).expect("failed drawing watchface");
     match decision {
         Refresh::Full => {
-            epd.show_full(display.buffer(), &mut delay)
+            epd.show_full(display.buffer())
                 .expect("failed full display show");
             power::TICKS_SINCE_FULL.store(0, Ordering::Relaxed);
             power::PANEL_KNOWN.store(true, Ordering::Relaxed);
         }
         Refresh::Partial => {
-            epd.show_partial(display.buffer(), &mut delay)
+            epd.show_partial(display.buffer())
                 .expect("failed partial display show");
             power::TICKS_SINCE_FULL.fetch_add(1, Ordering::Relaxed);
         }
     }
     // set the EPD to sleep
-    epd.sleep(&mut delay).expect("failed sleeping epd");
+    epd.sleep().expect("failed sleeping epd");
 }
 
 fn main() {
