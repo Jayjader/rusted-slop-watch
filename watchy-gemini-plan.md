@@ -21,8 +21,8 @@
 - Hardware: Watchy 2.0, MacBook Pro M1 2020, and the cables needed.
 - Keyboard: **iClever IC-BK06** (foldable, 3-device), not on hand yet. The official product page
   (https://tech.iclever.com/products/boosttype-bk06-universal-wireless-keyboard) says Bluetooth 5.1 but does not say
-  whether it uses BLE or classic. **BLE support unconfirmed
-  (verify)**: some retail listings say Bluetooth Low Energy, but an older user manual says Bluetooth 3.0, which predates
+  whether it uses BLE or classic. **BLE support unconfirmed (verify)**: some retail listings say Bluetooth Low Energy,
+  but an older user manual says Bluetooth 3.0, which predates
   BLE. There may be several hardware revisions, and "5.1" alone does not prove that it uses BLE for HID.
 
 ## 3. Hardware facts (verify pins against the schematic / Watchy `Defines.h`)
@@ -268,9 +268,10 @@ Served over Gemini. The list page is a set of links, so the four buttons cover a
 - [x] Display working
 - [x] Watchface + minute tick
 - [x] Partial refresh vs Full refresh
-- [ ] WiFi + SNTP
+- [x] WiFi + SNTP
 - [ ] TLS fetch
 - [ ] Core crate integrated
 - [ ] Page cache
 - [ ] Todo server
 - [ ] Keyboard
+- [ ] Support multiple Wi-Fi SSIDs without reflashing
