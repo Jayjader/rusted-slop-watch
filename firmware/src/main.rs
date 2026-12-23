@@ -9,7 +9,7 @@ mod rtc;
 
 fn draw_watchface<D: DrawTarget<Color = Color>>(
     display: &mut D,
-    time_reading: rtc::RtcReading,
+    time_reading: &watchy_core::time::RtcReading,
 ) -> Result<Point, D::Error> {
     use embedded_graphics::prelude::Drawable as _;
     use embedded_graphics::{mono_font, text};
@@ -21,7 +21,7 @@ fn draw_watchface<D: DrawTarget<Color = Color>>(
         display_bbox.size.height as i32 / 2,
     );
 
-    use rtc::RtcReading::*;
+    use watchy_core::time::RtcReading::*;
     match time_reading {
         Valid(dt) => {
             let (hour, minute) = clock::local_hm(&dt);
@@ -45,7 +45,10 @@ struct RtcPins<'a> {
     sda: esp_idf_svc::hal::gpio::Gpio21<'a>,
     scl: esp_idf_svc::hal::gpio::Gpio22<'a>,
 }
-fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> rtc::RtcReading {
+fn drive_rtc<'a>(
+    i2c0: esp_idf_svc::hal::i2c::I2C0<'a>,
+    pins: RtcPins<'a>,
+) -> (watchy_core::time::RtcReading, rtc::Pcf8563<'a>) {
     use esp_idf_svc::hal::units::FromValueType as _;
     let i2c = esp_idf_svc::hal::i2c::I2cDriver::new(
         i2c0,
@@ -71,7 +74,7 @@ fn drive_rtc(i2c0: esp_idf_svc::hal::i2c::I2C0, pins: RtcPins) -> rtc::RtcReadin
         "ctrl2 after arm: {:#010b}",
         rtc.read_ctrl2().unwrap_or(0xFF)
     );
-    rtc_reading
+    (rtc_reading, rtc)
 }
 
 struct EpdPins<'a> {
@@ -87,7 +90,7 @@ fn drive_epd(
     spi: esp_idf_svc::hal::spi::SPI2<'static>,
     pins: EpdPins,
     wake_cause: power::WakeCause,
-    time_reading_on_wakeup: rtc::RtcReading,
+    time_reading_on_wakeup: &watchy_core::time::RtcReading,
 ) {
     use esp_idf_svc::hal::gpio as esp_gpio;
     use esp_idf_svc::hal::spi as esp_spi;
@@ -168,7 +171,7 @@ fn main() {
 
         clock::init_timezone();
         // Arm the next tick immediately, before the slow display work.
-        let rtc_reading = drive_rtc(
+        let (rtc_reading, _rtc) = drive_rtc(
             peripherals.i2c0,
             RtcPins {
                 sda: pins.gpio21,
@@ -186,7 +189,7 @@ fn main() {
                 rst: pins.gpio9,
             },
             wake_cause,
-            rtc_reading,
+            &rtc_reading,
         );
     }
     let end = unsafe { esp_idf_svc::sys::esp_timer_get_time() };

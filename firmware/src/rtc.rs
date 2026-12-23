@@ -1,18 +1,9 @@
 use esp_idf_svc::hal::delay::BLOCK;
 use esp_idf_svc::hal::i2c::I2cDriver;
+use watchy_core::time::{DateTimeUtc, RtcReading};
 
 const ADDR: u8 = 0x51;
 const REG_SECONDS: u8 = 0x02; // seconds, minutes, hours, days, weekdays, months, years
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DateTimeUtc {
-    pub year: u16,
-    pub month: u8,
-    pub day: u8,
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
-}
 
 pub struct Pcf8563<'d> {
     i2c: I2cDriver<'d>,
@@ -25,25 +16,12 @@ fn bin_to_bcd(v: u8) -> u8 {
     ((v / 10) << 4) | (v % 10)
 }
 
-#[derive(Debug)]
-pub enum RtcReading {
-    Valid(DateTimeUtc),
-    Stale(DateTimeUtc),
-}
-
-impl RtcReading {
-    pub fn minute(&self) -> u8 {
-        match self {
-            Self::Valid(dt) | Self::Stale(dt) => dt.minute,
-        }
-    }
-}
 impl<'d> Pcf8563<'d> {
     pub fn new(i2c: I2cDriver<'d>) -> Self {
         Self { i2c }
     }
-    /// Returns (time, valid). `valid` is false if the VL flag is set,
-    /// meaning the oscillator stopped or voltage dropped and the time can't be trusted.
+    /// Returned reading is `Stale` if the VL flag is set, meaning the oscillator
+    /// stopped or voltage dropped and the time can't be trusted.
     pub fn read(&mut self) -> Result<RtcReading, esp_idf_svc::sys::EspError> {
         let mut b = [0u8; 7];
         self.i2c.write_read(ADDR, &[REG_SECONDS], &mut b, BLOCK)?;
