@@ -11,6 +11,11 @@ pub(crate) static TICKS_SINCE_FULL: AtomicU32 = AtomicU32::new(0);
 #[link_section = ".rtc.data"]
 pub(crate) static PANEL_KNOWN: AtomicBool = AtomicBool::new(false);
 
+#[link_section = ".rtc.data"]
+pub(crate) static LAST_TIME_SYNC_ATTEMPT: AtomicU32 = AtomicU32::new(0);
+#[link_section = ".rtc.data"]
+pub(crate) static LAST_TIME_SYNC_SUCCESS: AtomicU32 = AtomicU32::new(0);
+
 pub fn bump_wake_count() -> u32 {
     WAKE_COUNT.fetch_add(1, Ordering::Relaxed) + 1
 }

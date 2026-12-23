@@ -5,3 +5,4 @@
 /core/target
 /firmware/target
 *.bin
+wifi.env

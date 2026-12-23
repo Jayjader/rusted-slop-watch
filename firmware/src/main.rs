@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 
 mod clock;
 mod epd;
+mod net;
 mod power;
 mod rtc;
 
@@ -146,6 +147,46 @@ fn drive_epd(
     epd.sleep().expect("failed sleeping epd");
 }
 
+/// Returns true if time was synced
+fn sync_time_if_due(
+    modem: esp_idf_svc::hal::modem::Modem,
+    rtc: &mut rtc::Pcf8563,
+    time_reading: &watchy_core::time::RtcReading,
+) -> bool {
+    let last_attempt_raw = power::LAST_TIME_SYNC_ATTEMPT.load(Ordering::Relaxed);
+    let last_success_raw = power::LAST_TIME_SYNC_SUCCESS.load(Ordering::Relaxed);
+    let now = time_reading.date_time().clamped_timestamp();
+    let last_attempt = (last_attempt_raw != 0).then(|| now.abs_diff(last_attempt_raw));
+    let last_success = (last_success_raw != 0).then(|| now.abs_diff(last_success_raw));
+    let sync_input = watchy_core::time_sync::SyncInput {
+        rtc_valid: matches!(time_reading, watchy_core::time::RtcReading::Valid(_)),
+        last_attempt,
+        last_success,
+    };
+    if !watchy_core::time_sync::sync_due(&sync_input) {
+        return false;
+    }
+    log::info!("time sync due: {sync_input:?}");
+    power::LAST_TIME_SYNC_ATTEMPT.store(
+        time_reading.date_time().clamped_timestamp(),
+        Ordering::Relaxed,
+    );
+    if let Err(e) = net::with_wifi(modem, net::sntp_sync) {
+        log::warn!("time sync failed: {e}");
+        return false;
+    }
+    let dt = clock::wait_for_next_second();
+    if let Err(e) = rtc.set(&dt) {
+        log::warn!("time sync failed: {e}");
+        return false;
+    }
+    log::info!("rtc set from sntp (utc): {dt:?}");
+    let synced = dt.clamped_timestamp();
+    power::LAST_TIME_SYNC_ATTEMPT.store(synced, Ordering::Relaxed);
+    power::LAST_TIME_SYNC_SUCCESS.store(synced, Ordering::Relaxed);
+    true
+}
+
 fn main() {
     // It is necessary to call this function once. Otherwise, some patches to the runtime
     // implemented by esp-idf-sys might not link properly. See https://github.com/esp-rs/esp-idf-template/issues/71
@@ -164,6 +205,7 @@ fn main() {
         log::info!("wake #{n}, cause: {}", wake_cause);
     }
 
+    let time_was_synced;
     {
         let peripherals =
             esp_idf_svc::hal::peripherals::Peripherals::take().expect("failed taking Peripherals");
@@ -171,7 +213,7 @@ fn main() {
 
         clock::init_timezone();
         // Arm the next tick immediately, before the slow display work.
-        let (rtc_reading, _rtc) = drive_rtc(
+        let (rtc_reading, mut rtc) = drive_rtc(
             peripherals.i2c0,
             RtcPins {
                 sda: pins.gpio21,
@@ -191,7 +233,8 @@ fn main() {
             wake_cause,
             &rtc_reading,
         );
-    }
+        time_was_synced = sync_time_if_due(peripherals.modem, &mut rtc, &rtc_reading);
+    };
     let end = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
     log::info!("esp timer at end: {}", end);
     log::info!("total wake time according to esp timer : {}", end - start);
@@ -200,5 +243,10 @@ fn main() {
         let min = unsafe { esp_idf_svc::sys::esp_get_minimum_free_heap_size() };
         log::info!("free heap: {free}, minimum ever: {min}");
     }
-    power::deep_sleep_until_rtc_alarm(90);
+    if time_was_synced {
+        // use a short sleep to reboot; re-arming the alarm and redrawing with the new time
+        power::deep_sleep_for_secs(1);
+    } else {
+        power::deep_sleep_until_rtc_alarm(90);
+    }
 }
