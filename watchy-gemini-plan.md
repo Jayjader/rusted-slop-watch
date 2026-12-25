@@ -269,7 +269,8 @@ Served over Gemini. The list page is a set of links, so the four buttons cover a
 - [x] Watchface + minute tick
 - [x] Partial refresh vs Full refresh
 - [x] WiFi + SNTP
-- [ ] TLS fetch
+- [x] TLS fetch
+- [ ] Cert pinning and validation (remembering server fingerprints and checking them)
 - [ ] Core crate integrated
 - [ ] Page cache
 - [ ] Todo server
