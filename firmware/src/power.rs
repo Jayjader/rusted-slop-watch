@@ -20,7 +20,7 @@ pub fn bump_wake_count() -> u32 {
     WAKE_COUNT.fetch_add(1, Ordering::Relaxed) + 1
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum WakeCause {
     PowerOnOrReset,
     Timer,

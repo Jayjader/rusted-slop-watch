@@ -1,9 +1,11 @@
 use embedded_graphics::prelude::{DrawTarget, Point};
 use epd_waveshare::prelude::Color;
+use esp_idf_svc::sys::EspError;
 use std::sync::atomic::Ordering;
 
 mod clock;
 mod epd;
+mod fetch;
 mod net;
 mod power;
 mod rtc;
@@ -147,12 +149,7 @@ fn drive_epd(
     epd.sleep().expect("failed sleeping epd");
 }
 
-/// Returns true if time was synced
-fn sync_time_if_due(
-    modem: esp_idf_svc::hal::modem::Modem,
-    rtc: &mut rtc::Pcf8563,
-    time_reading: &watchy_core::time::RtcReading,
-) -> bool {
+fn is_time_sync_needed(time_reading: &watchy_core::time::RtcReading) -> bool {
     let last_attempt_raw = power::LAST_TIME_SYNC_ATTEMPT.load(Ordering::Relaxed);
     let last_success_raw = power::LAST_TIME_SYNC_SUCCESS.load(Ordering::Relaxed);
     let now = time_reading.date_time().clamped_timestamp();
@@ -167,28 +164,21 @@ fn sync_time_if_due(
         since_last_attempt,
         since_last_success,
     };
-    if !watchy_core::time_sync::sync_due(&sync_input) {
-        return false;
-    }
-    log::info!("time sync due: {sync_input:?}");
-    power::LAST_TIME_SYNC_ATTEMPT.store(
-        time_reading.date_time().clamped_timestamp(),
-        Ordering::Relaxed,
-    );
-    if let Err(e) = net::with_wifi(modem, net::sntp_sync) {
-        log::warn!("time sync failed: {e}");
-        return false;
-    }
+    watchy_core::time_sync::sync_due(&sync_input)
+}
+#[derive(Debug)]
+enum RtcSyncError {
+    Sync(EspError),
+    RtcSet(EspError),
+}
+fn set_rtc_from_sntp(rtc: &mut rtc::Pcf8563) -> Result<(), RtcSyncError> {
+    net::sntp_sync().map_err(RtcSyncError::Sync)?;
     let dt = clock::wait_for_next_second();
-    if let Err(e) = rtc.set(&dt) {
-        log::warn!("time sync failed: {e}");
-        return false;
-    }
-    log::info!("rtc set from sntp (utc): {dt:?}");
+    rtc.set(&dt).map_err(RtcSyncError::RtcSet)?;
     let synced = dt.clamped_timestamp();
     power::LAST_TIME_SYNC_ATTEMPT.store(synced, Ordering::Relaxed);
     power::LAST_TIME_SYNC_SUCCESS.store(synced, Ordering::Relaxed);
-    true
+    Ok(())
 }
 
 fn main() {
@@ -209,7 +199,7 @@ fn main() {
         log::info!("wake #{n}, cause: {}", wake_cause);
     }
 
-    let time_was_synced;
+    let mut time_was_synced = false;
     {
         let peripherals =
             esp_idf_svc::hal::peripherals::Peripherals::take().expect("failed taking Peripherals");
@@ -237,7 +227,39 @@ fn main() {
             wake_cause,
             &rtc_reading,
         );
-        time_was_synced = sync_time_if_due(peripherals.modem, &mut rtc, &rtc_reading);
+        let want_fetch = matches!(wake_cause, power::WakeCause::PowerOnOrReset); // temporary while we work with a hard-coded url (no other reason to re-fetch before the next compile+flash)
+        let want_sync = is_time_sync_needed(&rtc_reading);
+        if want_sync || want_fetch {
+            // do this before attempting to bring up the Wi-Fi, in case _that_ fails
+            if want_sync {
+                power::LAST_TIME_SYNC_ATTEMPT.store(
+                    rtc_reading.date_time().clamped_timestamp(),
+                    Ordering::Relaxed,
+                );
+            }
+            let wifi_stuff_result = net::with_wifi(peripherals.modem, || {
+                if want_sync {
+                    let sync_result = set_rtc_from_sntp(&mut rtc);
+                    match sync_result {
+                        Ok(()) => time_was_synced = true,
+                        Err(e) => log::error!("time sync using SNTP failed: {e:?}"),
+                    }
+                }
+                if want_fetch {
+                    let fetch_result = fetch::fetch_and_log_response("gemini://geminiprotocol.net");
+                    match fetch_result {
+                        Ok(..) => {}
+                        Err(e) => {
+                            log::error!("gemini fetch failed: {e:?}");
+                        }
+                    }
+                }
+                Ok(())
+            });
+            if let Err(e) = wifi_stuff_result {
+                log::error!("error during Wi-Fi interactions: {e:?}");
+            }
+        }
     };
     let end = unsafe { esp_idf_svc::sys::esp_timer_get_time() };
     log::info!("esp timer at end: {}", end);
