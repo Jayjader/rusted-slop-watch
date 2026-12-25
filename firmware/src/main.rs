@@ -124,7 +124,10 @@ fn drive_epd(
         panel_known: power::PANEL_KNOWN.load(Ordering::Relaxed),
         ticks_since_full: power::TICKS_SINCE_FULL.load(Ordering::Relaxed),
         full_every: 30,
-        screen_changed: !matches!(wake_cause, power::WakeCause::RtcAlarm),
+        screen_changed: !matches!(
+            wake_cause,
+            power::WakeCause::RtcAlarm | power::WakeCause::Timer
+        ),
         minute: time_reading_on_wakeup.minute() as u32,
     };
     let decision = watchy_core::refresh::next_refresh(&refresh_factors);
