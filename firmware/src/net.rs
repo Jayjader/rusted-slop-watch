@@ -46,13 +46,7 @@ fn connect(wifi: &mut BlockingWifi<EspWifi<'_>>) -> Result<(), EspError> {
     wifi.connect()?;
     wifi.wait_netif_up()?; // DHCP done
 
-    let (free, largest) = unsafe {
-        (
-            esp_sys::esp_get_free_heap_size(),
-            esp_sys::heap_caps_get_largest_free_block(esp_sys::MALLOC_CAP_8BIT),
-        )
-    };
-    log::info!("wifi up; free heap: {free}, largest block: {largest}");
+    crate::utils::log_heap("wifi up");
     Ok(())
 }
 

@@ -1,6 +1,7 @@
 //! Fetch one gemini:// page and dump it to serial.
 //! NO certificate verification yet: anyone on the network path can impersonate the server.
 
+use crate::utils;
 use esp_idf_svc::sys as esp_sys;
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::tls::{Config, EspTls, InternalSocket};
@@ -19,16 +20,6 @@ const READ_DEADLINE: Duration = Duration::from_secs(20);
 const MAX_RESPONSE: usize = 64 * 1024;
 /// mbedTLS "connection closed without close_notify"
 const SSL_CONN_EOF: i32 = -0x7280;
-
-fn log_heap(stage: &str) {
-    let (free, largest) = unsafe {
-        (
-            esp_sys::esp_get_free_heap_size(),
-            esp_sys::heap_caps_get_largest_free_block(esp_sys::MALLOC_CAP_8BIT),
-        )
-    };
-    log::info!("{stage}: free heap {free}, largest block {largest}");
-}
 
 #[derive(Debug)]
 pub enum ResponseReadError {
@@ -76,7 +67,7 @@ pub(crate) enum FetchError {
 pub fn fetch_and_log_response(url: &str) -> Result<(), FetchError> {
     let request = gemini::Request::prepare(url).map_err(FetchError::Url)?;
     log::info!("fetching {url}");
-    log_heap("before TLS");
+    utils::log_heap("before TLS");
 
     let mut tls = EspTls::new().map_err(FetchError::TlsInit)?;
     let config = Config {
@@ -88,7 +79,7 @@ pub fn fetch_and_log_response(url: &str) -> Result<(), FetchError> {
     tls.connect(request.host, request.port, &config)
         .map_err(FetchError::TlsConnect)?;
     log::info!("handshake done in {:?}", t0.elapsed());
-    log_heap("after handshake");
+    utils::log_heap("after handshake");
 
     tls.write_all(request.line.as_bytes())
         .map_err(FetchError::TlsWrite)?;

@@ -9,6 +9,7 @@ mod fetch;
 mod net;
 mod power;
 mod rtc;
+mod utils;
 
 fn draw_watchface<D: DrawTarget<Color = Color>>(
     display: &mut D,
