@@ -18,11 +18,17 @@ const SNTP_TIMEOUT: Duration = Duration::from_secs(10);
 ///
 /// Nothing in here may panic: a panic resets the chip, which wipes the retry timestamps
 /// and would turn a Wi-Fi problem into a battery-draining boot loop.
-pub fn with_wifi<T>(modem: Modem, f: impl FnOnce() -> Result<T, EspError>) -> Result<T, EspError> {
+pub fn with_wifi<T>(
+    modem: Modem,
+    f: impl FnOnce(EspDefaultNvsPartition) -> Result<T, EspError>,
+) -> Result<T, EspError> {
     let sysloop = EspSystemEventLoop::take()?;
     let nvs = EspDefaultNvsPartition::take()?;
-    let mut wifi = BlockingWifi::wrap(EspWifi::new(modem, sysloop.clone(), Some(nvs))?, sysloop)?;
-    let result = connect(&mut wifi).and_then(|()| f());
+    let mut wifi = BlockingWifi::wrap(
+        EspWifi::new(modem, sysloop.clone(), Some(nvs.clone()))?,
+        sysloop,
+    )?;
+    let result = connect(&mut wifi).and_then(|()| f(nvs));
     if let Err(e) = wifi.stop() {
         log::warn!("wifi stop failed: {e}");
     }

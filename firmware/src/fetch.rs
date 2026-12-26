@@ -1,7 +1,8 @@
 //! Fetch one gemini:// page and dump it to serial.
 //! NO certificate verification yet: anyone on the network path can impersonate the server.
 
-use crate::utils;
+use crate::{trust, utils};
+use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys as esp_sys;
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::tls::{Config, EspTls, InternalSocket};
@@ -58,13 +59,14 @@ pub(crate) enum FetchError {
     Url(gemini::UrlError),
     TlsInit(EspError),
     TlsConnect(EspError),
+    Trust(trust::TrustError),
     TlsWrite(EspError),
     ResponseRead(ResponseReadError),
     Header(gemini::HeaderParseError),
     ConnectionClosedBeforeHeaderEnded,
 }
 /// Nothing in here may panic (see `net::with_wifi`).
-pub fn fetch_and_log_response(url: &str) -> Result<(), FetchError> {
+pub fn fetch_and_log_response(url: &str, nvs: EspDefaultNvsPartition) -> Result<(), FetchError> {
     let request = gemini::Request::prepare(url).map_err(FetchError::Url)?;
     log::info!("fetching {url}");
     utils::log_heap("before TLS");
@@ -80,6 +82,10 @@ pub fn fetch_and_log_response(url: &str) -> Result<(), FetchError> {
         .map_err(FetchError::TlsConnect)?;
     log::info!("handshake done in {:?}", t0.elapsed());
     utils::log_heap("after handshake");
+
+    // do this _before_ writing the request line into the connection; we don't want to send any
+    // more details on the request itself until we've verified who we're talking to
+    trust::verify(&tls, nvs, request.host, request.port).map_err(FetchError::Trust)?;
 
     tls.write_all(request.line.as_bytes())
         .map_err(FetchError::TlsWrite)?;

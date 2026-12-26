@@ -9,6 +9,7 @@ mod fetch;
 mod net;
 mod power;
 mod rtc;
+mod trust;
 mod utils;
 
 fn draw_watchface<D: DrawTarget<Color = Color>>(
@@ -241,7 +242,7 @@ fn main() {
                     Ordering::Relaxed,
                 );
             }
-            let wifi_stuff_result = net::with_wifi(peripherals.modem, || {
+            let wifi_stuff_result = net::with_wifi(peripherals.modem, |nvs| {
                 if want_sync {
                     let sync_result = set_rtc_from_sntp(&mut rtc);
                     match sync_result {
@@ -250,7 +251,8 @@ fn main() {
                     }
                 }
                 if want_fetch {
-                    let fetch_result = fetch::fetch_and_log_response("gemini://geminiprotocol.net");
+                    let fetch_result =
+                        fetch::fetch_and_log_response("gemini://geminiprotocol.net", nvs);
                     match fetch_result {
                         Ok(..) => {}
                         Err(e) => {
