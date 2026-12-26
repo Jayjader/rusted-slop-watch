@@ -55,7 +55,10 @@ pub fn verify(
     let store = EspNvs::new(nvs, NAMESPACE, true).map_err(TrustError::Storage)?;
     let key = key_for(host, port);
     let mut buf = [0u8; 32];
-    match store.get_blob(&key, &mut buf).map_err(TrustError::Storage)? {
+    match store
+        .get_blob(&key, &mut buf)
+        .map_err(TrustError::Storage)?
+    {
         None => {
             store.set_blob(&key, &seen).map_err(TrustError::Storage)?;
             log::info!("first visit to {host}:{port}, pinned {}", hex(&seen));
