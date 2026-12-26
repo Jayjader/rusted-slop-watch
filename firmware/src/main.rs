@@ -28,7 +28,7 @@ fn draw_watchface<D: DrawTarget<Color = Color>>(
     use watchy_core::time::RtcReading::*;
     match time_reading {
         Valid(dt) => {
-            let (hour, minute) = clock::local_hm(&dt);
+            let (hour, minute) = clock::local_hm(dt);
             log::info!("local time: {hour:02}:{minute:02}");
             text::Text::with_alignment(
                 &format!("{:>2}:{:02}", hour, minute),
