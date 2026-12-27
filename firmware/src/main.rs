@@ -1,15 +1,17 @@
+use crate::fetch::FetchError;
 use embedded_graphics::prelude::{DrawTarget, Point};
 use epd_waveshare::prelude::Color;
 use esp_idf_svc::sys::EspError;
 use std::sync::atomic::Ordering;
+use watchy_core::trust::TrustError;
 
 mod clock;
 mod epd;
 mod fetch;
 mod net;
+mod pinned_certificates;
 mod power;
 mod rtc;
-mod trust;
 mod utils;
 
 fn draw_watchface<D: DrawTarget<Color = Color>>(
@@ -251,12 +253,21 @@ fn main() {
                     }
                 }
                 if want_fetch {
-                    let fetch_result =
-                        fetch::fetch_and_log_response("gemini://geminiprotocol.net", nvs);
-                    match fetch_result {
-                        Ok(..) => {}
+                    match pinned_certificates::NvsCertPins::open(nvs) {
                         Err(e) => {
-                            log::error!("gemini fetch failed: {e:?}");
+                            log::error!("failed opening pinned-cert store: {e:?}");
+                        }
+                        Ok(mut pin_store) => {
+                            let fetch_result = fetch::fetch_and_log_response(
+                                "gemini://geminiprotocol.net",
+                                &mut pin_store,
+                            );
+                            match fetch_result {
+                                Ok(..) => {}
+                                Err(e) => {
+                                    log::error!("gemini fetch failed: {e:?}");
+                                }
+                            }
                         }
                     }
                 }

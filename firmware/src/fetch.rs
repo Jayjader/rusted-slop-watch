@@ -1,13 +1,16 @@
 //! Fetch one gemini:// page and dump it to serial.
-//! NO certificate verification yet: anyone on the network path can impersonate the server.
 
-use crate::{trust, utils};
+use crate::{pinned_certificates, utils};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys as esp_sys;
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::tls::{Config, EspTls, InternalSocket};
 use std::time::{Duration, Instant};
-use watchy_core::gemini;
+use watchy_core::trust::PinStore;
+use watchy_core::{
+    gemini,
+    trust::{verify, ServerId, TrustError},
+};
 
 /// Override at build time with WATCHY_GEMINI_URL
 const URL: &str = match option_env!("WATCHY_GEMINI_URL") {
@@ -59,14 +62,18 @@ pub(crate) enum FetchError {
     Url(gemini::UrlError),
     TlsInit(EspError),
     TlsConnect(EspError),
-    Trust(trust::TrustError),
+    TlsCertUnavailable,
+    Trust(TrustError<EspError>),
     TlsWrite(EspError),
     ResponseRead(ResponseReadError),
     Header(gemini::HeaderParseError),
     ConnectionClosedBeforeHeaderEnded,
 }
 /// Nothing in here may panic (see `net::with_wifi`).
-pub fn fetch_and_log_response(url: &str, nvs: EspDefaultNvsPartition) -> Result<(), FetchError> {
+pub fn fetch_and_log_response(
+    url: &str,
+    pin_store: &mut impl PinStore<Error = EspError>,
+) -> Result<(), FetchError> {
     let request = gemini::Request::prepare(url).map_err(FetchError::Url)?;
     log::info!("fetching {url}");
     utils::log_heap("before TLS");
@@ -85,7 +92,10 @@ pub fn fetch_and_log_response(url: &str, nvs: EspDefaultNvsPartition) -> Result<
 
     // do this _before_ writing the request line into the connection; we don't want to send any
     // more details on the request itself until we've verified who we're talking to
-    trust::verify(&tls, nvs, request.host, request.port).map_err(FetchError::Trust)?;
+    let cert = pinned_certificates::peer_certificate(&tls).ok_or(FetchError::TlsCertUnavailable)?;
+    let verdict = verify(pin_store, &ServerId::new(request.host, request.port), cert)
+        .map_err(FetchError::Trust)?;
+    log::info!("verdict for cert: {verdict:?}");
 
     tls.write_all(request.line.as_bytes())
         .map_err(FetchError::TlsWrite)?;

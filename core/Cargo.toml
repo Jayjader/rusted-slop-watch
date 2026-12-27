@@ -6,3 +6,4 @@ edition = "2021"
 rust-version = "1.82"
 
 [dependencies]
+sha2 = { version = "0.10", default-features = false }
